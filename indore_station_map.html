@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Indore Junction — 3D Station Map</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0f14;--surface:#161922;--surface2:#1e2230;
+  --border:rgba(255,255,255,0.07);--text:#e8eaf0;--text2:#8a8fa8;
+  --blue:#3d8ef5;--green:#2dd882;--orange:#f5a623;--red:#f55b5b;
+  --font:'DM Sans',sans-serif;--mono:'DM Mono',monospace;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:var(--font)}
+#wrap{position:fixed;inset:0}
+#c{display:block;position:absolute;inset:0;width:100%!important;height:100%!important}
+#lc{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;z-index:5}
+#header{pointer-events:all;padding:18px 24px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(to bottom,rgba(13,15,20,.92),transparent)}
+.station-title h1{font-size:17px;font-weight:600;color:var(--text);letter-spacing:.02em}
+.station-title span{font-size:11px;color:var(--text2);font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;margin-top:2px;display:block}
+.header-badge{font-size:10px;font-family:var(--mono);letter-spacing:.1em;color:var(--green);background:rgba(45,216,130,.1);border:1px solid rgba(45,216,130,.2);padding:4px 10px;border-radius:20px}
+#controls{pointer-events:all;display:flex;gap:8px;align-items:center;padding:0 24px;margin-top:10px}
+.ctrl-btn{font-family:var(--font);font-size:12px;font-weight:500;color:var(--text2);background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:8px;padding:7px 14px;cursor:pointer;transition:all .2s;display:flex;align-items:center;gap:6px}
+.ctrl-btn:hover{background:rgba(255,255,255,.1);color:var(--text);border-color:rgba(255,255,255,.15)}
+.ctrl-btn.active{background:rgba(61,142,245,.15);color:var(--blue);border-color:rgba(61,142,245,.3)}
+.ctrl-btn .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+#hm-btn.active .dot{background:var(--orange)}
+#hm-btn.active{color:var(--orange);background:rgba(245,166,35,.1);border-color:rgba(245,166,35,.25)}
+
+/* panel */
+#panel{pointer-events:all;position:fixed;right:24px;top:50%;transform:translateY(-50%) translateX(20px);width:300px;background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;transition:opacity .3s,transform .3s;opacity:0;max-height:88vh;display:flex;flex-direction:column;z-index:10}
+#panel.vis{opacity:1;transform:translateY(-50%) translateX(0)}
+#pscroll{overflow-y:auto;flex:1}
+#pscroll::-webkit-scrollbar{width:3px}
+#pscroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1)}
+.ph{padding:16px 18px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.pname{font-size:14px;font-weight:600;color:var(--text)}
+.pclose{width:24px;height:24px;border-radius:6px;background:rgba(255,255,255,.06);border:none;cursor:pointer;color:var(--text2);font-size:14px;display:flex;align-items:center;justify-content:center;transition:background .2s}
+.pclose:hover{background:rgba(255,255,255,.12)}
+.pb{padding:14px 18px 16px}
+.ptag{display:inline-block;font-size:10px;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:3px 8px;border-radius:12px;margin-bottom:10px}
+.pdesc{font-size:13px;color:var(--text2);line-height:1.6}
+.pstats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.sc{background:var(--surface2);border-radius:8px;padding:8px 10px}
+.sl{font-size:10px;font-family:var(--mono);color:var(--text2);letter-spacing:.06em;text-transform:uppercase}
+.sv{font-size:14px;font-weight:600;color:var(--text);margin-top:2px}
+.rdiv{margin:12px 18px 0;padding-top:12px;border-top:1px solid var(--border);font-size:9px;font-family:var(--mono);color:var(--text2);letter-spacing:.12em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.rdiv::after{content:'';flex:1;height:1px;background:var(--border)}
+.rbadge{font-size:8px;background:rgba(245,166,35,.12);color:var(--orange);border:1px solid rgba(245,166,35,.2);padding:2px 7px;border-radius:10px;font-family:var(--mono);letter-spacing:.1em}
+.rfind{margin:10px 18px 14px;padding:10px 12px;background:rgba(245,166,35,.06);border-left:2px solid var(--orange);border-radius:0 6px 6px 0;font-size:11px;color:var(--text2);line-height:1.55}
+.rfind strong{color:var(--text);font-weight:600}
+.rmini{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 18px 14px}
+.rmc{background:var(--surface2);border-radius:6px;padding:7px 9px}
+.rml{font-size:9px;font-family:var(--mono);color:var(--text2);letter-spacing:.06em;text-transform:uppercase}
+.rmv{font-size:12px;font-weight:600;color:var(--text);margin-top:2px}
+
+/* legend */
+#legend{pointer-events:all;position:fixed;bottom:24px;left:24px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:flex;flex-direction:column;gap:7px;z-index:5}
+.lt{font-size:10px;font-family:var(--mono);color:var(--text2);letter-spacing:.1em;text-transform:uppercase;margin-bottom:2px}
+.lr{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text2)}
+.ld{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+/* tooltip */
+#tt{position:fixed;pointer-events:none;background:var(--surface);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:500;color:var(--text);white-space:nowrap;transition:opacity .15s;opacity:0;box-shadow:0 4px 20px rgba(0,0,0,.4);z-index:10}
+
+/* crowd badge */
+#cbadge{pointer-events:all;position:fixed;bottom:24px;right:80px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 14px;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text2);font-family:var(--mono);opacity:0;transition:opacity .4s;z-index:5}
+#cbadge.vis{opacity:1}
+#cbadge .hb{width:60px;height:5px;border-radius:3px;background:linear-gradient(to right,#2dd882,#f5a623,#f55b5b)}
+
+/* drawer */
+#dov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;opacity:0;pointer-events:none;transition:opacity .4s}
+#dov.on{opacity:1;pointer-events:all}
+#drawer{position:fixed;left:0;top:0;bottom:0;width:440px;background:var(--surface);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .4s cubic-bezier(.4,0,.2,1);z-index:21;display:flex;flex-direction:column;overflow:hidden}
+#drawer.on{transform:translateX(0)}
+#dh{padding:18px 20px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+#dh h2{font-size:14px;font-weight:600;color:var(--text)}
+#dh p{font-size:10px;color:var(--text2);font-family:var(--mono);margin-top:2px}
+#dc{width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.06);border:none;cursor:pointer;color:var(--text2);font-size:16px;display:flex;align-items:center;justify-content:center;transition:background .2s}
+#dc:hover{background:rgba(255,255,255,.12)}
+#db{flex:1;overflow-y:auto;padding:18px 20px}
+#db::-webkit-scrollbar{width:3px}
+#db::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1)}
+.ds{margin-bottom:28px}
+.dst{font-size:9px;font-family:var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--text2);margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.dst::after{content:'';flex:1;height:1px;background:var(--border)}
+.krow{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:4px}
+.kc{background:var(--surface2);border-radius:10px;padding:12px 10px;text-align:center}
+.kn{font-size:18px;font-weight:600;color:var(--text);line-height:1}
+.kl{font-size:8px;font-family:var(--mono);color:var(--text2);letter-spacing:.07em;text-transform:uppercase;margin-top:5px}
+.fr{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+.fl{font-size:10px;color:var(--text2);width:110px;flex-shrink:0}
+.fbw{flex:1;height:5px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden}
+.fb{height:100%;border-radius:3px}
+.fs{font-size:10px;font-family:var(--mono);color:var(--text);width:30px;text-align:right;flex-shrink:0}
+.crow{display:flex;align-items:center;gap:4px;margin-bottom:4px}
+.ctm{width:52px;color:var(--text2);font-size:8px;font-family:var(--mono);flex-shrink:0}
+.cc{flex:1;height:22px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600;font-family:var(--mono)}
+.cdays{display:flex;gap:4px;margin-bottom:4px;padding-left:56px}
+.cday{flex:1;font-size:8px;color:var(--text2);text-align:center;font-family:var(--mono)}
+.ji{display:flex;gap:12px;margin-bottom:14px}
+.jt{font-family:var(--mono);font-size:9px;color:var(--orange);width:52px;flex-shrink:0;padding-top:2px;text-align:right}
+.jl{display:flex;flex-direction:column;align-items:center;width:16px;flex-shrink:0}
+.jd{width:8px;height:8px;border-radius:50%;background:var(--orange);flex-shrink:0;margin-top:3px}
+.jtail{flex:1;width:1px;background:var(--border);margin-top:4px}
+.jc{flex:1}
+.jti{font-size:11px;font-weight:600;color:var(--text);margin-bottom:3px}
+.jn{font-size:10px;color:var(--text2);line-height:1.5}
+
+#hint{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--text2);font-family:var(--mono);opacity:.5;pointer-events:none;letter-spacing:.05em;animation:fh 5s ease-out forwards;z-index:5}
+@keyframes fh{0%,60%{opacity:.5}100%{opacity:0}}
+</style>
+</head>
+<body>
+
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <canvas id="lc"></canvas>
+</div>
+
+<div id="hud">
+  <div id="header">
+    <div class="station-title">
+      <h1>Indore Junction — BG</h1>
+      <span>Interactive 3D Station Map · INDB</span>
+    </div>
+    <div class="header-badge">LIVE FLOOR PLAN</div>
+  </div>
+  <div id="controls">
+    <button class="ctrl-btn" id="rst">↺ Reset View</button>
+    <button class="ctrl-btn" id="hm-btn"><span class="dot"></span> Heatmap</button>
+    <button class="ctrl-btn" onclick="openD()">📊 Research Data</button>
+  </div>
+</div>
+
+<div id="panel">
+  <div class="ph">
+    <span class="pname" id="pname"></span>
+    <button class="pclose" id="pc">✕</button>
+  </div>
+  <div id="pscroll">
+    <div class="pb">
+      <div class="ptag" id="ptag"></div>
+      <p class="pdesc" id="pdesc"></p>
+      <div class="pstats" id="pstats"></div>
+    </div>
+    <div id="prs"></div>
+  </div>
+</div>
+
+<div id="legend">
+  <div class="lt">Areas</div>
+  <div class="lr"><div class="ld" style="background:#3d8ef5"></div>Platforms & Overbridge</div>
+  <div class="lr"><div class="ld" style="background:#2dd882"></div>Waiting & Services</div>
+  <div class="lr"><div class="ld" style="background:#f5a623"></div>Entry / Pickup</div>
+  <div class="lr"><div class="ld" style="background:#9d82f5"></div>Ticketing</div>
+  <div class="lr"><div class="ld" style="background:#2dd882;box-shadow:0 0 4px #2dd882"></div>Entry Gates</div>
+  <div class="lr"><div class="ld" style="background:#f55b5b;box-shadow:0 0 4px #f55b5b"></div>Exit Gates</div>
+</div>
+
+<div id="cbadge"><span>Crowd</span><div class="hb"></div></div>
+<div id="tt"></div>
+<div id="hint">Drag to orbit · Scroll to zoom · Click markers to explore</div>
+
+<div id="dov" onclick="closeD()"></div>
+<div id="drawer">
+  <div id="dh">
+    <div><h2>Field Research — 2025</h2><p>Platform Life · Indore Junction · 50 passengers surveyed</p></div>
+    <button id="dc" onclick="closeD()">✕</button>
+  </div>
+  <div id="db">
+    <div class="ds">
+      <div class="dst">Key Findings</div>
+      <div class="krow">
+        <div class="kc"><div class="kn">30K</div><div class="kl">Daily Passengers</div></div>
+        <div class="kc"><div class="kn" style="color:var(--orange)">47m</div><div class="kl">Avg Wait Time</div></div>
+        <div class="kc"><div class="kn" style="color:var(--red)">3.1</div><div class="kl">Score /5</div></div>
+        <div class="kc"><div class="kn" style="color:var(--red)">82%</div><div class="kl">Women Safety</div></div>
+      </div>
+      <div style="margin-top:10px;padding:10px 12px;background:rgba(245,166,35,.07);border-left:2px solid var(--orange);border-radius:0 6px 6px 0;font-size:11px;color:var(--text2);line-height:1.6">
+        <strong style="color:var(--text)">"The train comes and goes in minutes. But we live on the platform for hours. Nobody counts that."</strong>
+        <span style="display:block;margin-top:4px;font-size:10px">— Rajesh Kumar, daily commuter</span>
+      </div>
+    </div>
+    <div class="ds"><div class="dst">Facility Ratings — 1 to 5 Scale</div><div id="fbars"></div><div style="font-size:9px;color:var(--text2);font-family:var(--mono);margin-top:8px">Scores below 3.0 = significant dissatisfaction</div></div>
+    <div class="ds"><div class="dst">Congestion by Day & Time</div><div id="cgrid"></div><div style="display:flex;align-items:center;gap:8px;margin-top:10px"><div style="width:60px;height:6px;background:linear-gradient(to right,#2dd882,#f5a623,#f55b5b);border-radius:3px"></div><span style="font-size:9px;color:var(--text2);font-family:var(--mono)">Low → Severe (7+ = critical)</span></div></div>
+    <div class="ds"><div class="dst">Platform Journey — Minute by Minute</div><div id="jtl"></div></div>
+    <div style="padding:12px;background:var(--surface2);border-radius:10px;font-size:10px;color:var(--text2);line-height:1.6;margin-bottom:8px"><strong style="color:var(--text);display:block;margin-bottom:4px">Methodology</strong>AEIOU framework · 12 activity scenarios · 6 platforms · 24 stakeholders. Platform Life Research · 2025.</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ── DATA ───────────────────────────────────────────────────────────────────────
+const RES={
+  fac:[{l:'Cleanliness',s:2.4},{l:'Seating',s:2.1},{l:'Announcements',s:2.7},
+       {l:'Drinking Water',s:2.2},{l:'Lighting',s:3.6},{l:'Safety (Women)',s:2.3},
+       {l:'Staff Help',s:3.2},{l:'Food Options',s:3.8}],
+  cong:{days:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+        times:['8–11am','11–2pm','2–5pm','5–8pm','8–11pm','11pm+'],
+        grid:[[7,9,5,4,8,6],[5,6,4,4,6,5],[4,5,3,3,5,4],[4,5,3,4,5,4],[6,7,5,5,8,7],[8,9,6,5,9,8],[7,8,5,4,8,7]]},
+  journey:[
+    {t:'T−60',ti:'Arrival at station',n:'54% find display boards unclear or broken.'},
+    {t:'T−45',ti:'Platform reached — waiting begins',n:'68% have no seat. 41% buy water from vendors — taps absent or broken.'},
+    {t:'T−30',ti:'Announcement (sometimes)',n:'Only 38% heard a clear, accurate announcement for their train.'},
+    {t:'T−15',ti:'Crowding intensifies',n:'Density increases 3.4×. Highest reported anxiety — especially women and elderly.'},
+    {t:'T−5', ti:'Train visible on approach',n:'Coach markers often misplaced, making boarding dangerous.'},
+    {t:'T+0', ti:'Train arrives',n:'Avg boarding: 38 sec/person. With luggage: 2.7 min average.'},
+    {t:'T+4', ti:'Departure',n:'Platform empties in under 90 seconds. Cycle restarts.'},
+  ]
+};
+
+const AREAS=[
+  {id:'p1',label:'Platform 1',tag:'Platform',tc:'#3d8ef5',tb:'rgba(61,142,245,.12)',
+   desc:'Main platform for express and superfast trains. Highest congestion — density exceeds international comfort threshold at peak.',
+   stats:[{l:'Length',v:'330m'},{l:'Density',v:'>4.5/100m²'},{l:'Seating',v:'2.1/5'},{l:'Peak Score',v:'9/10'}],
+   rs:{seating:'2.1/5',wi:'Very High',ws:'High Concern',f:'T−15 min sees density spike 3.4× — highest anxiety for women and elderly.'},
+   pos:[-6.5,0,-1],col:0x3d8ef5,crowd:.92},
+  {id:'p2',label:'Platform 2',tag:'Platform',tc:'#3d8ef5',tb:'rgba(61,142,245,.12)',
+   desc:'Serves mail and express trains. Coach markers often incorrectly placed, intensifying dangerous door compression at boarding.',
+   stats:[{l:'Length',v:'320m'},{l:'Coach Markers',v:'Often wrong'},{l:'Boarding',v:'38 sec avg'},{l:'Crowd',v:'High'}],
+   rs:{seating:'2.1/5',wi:'High',ws:'Concern',f:'Misplaced coach markers cause dangerous compression at doorways — recurring field observation.'},
+   pos:[-3.5,0,-1],col:0x3d8ef5,crowd:.72},
+  {id:'p3',label:'Platform 3',tag:'Platform',tc:'#3d8ef5',tb:'rgba(61,142,245,.12)',
+   desc:'Passenger and intercity trains. 41% of passengers bought water from vendors due to broken taps.',
+   stats:[{l:'Length',v:'310m'},{l:'Water Taps',v:'Often broken'},{l:'Food',v:'Available'},{l:'Crowd',v:'Moderate'}],
+   rs:{seating:'2.1/5',wi:'Moderate',ws:'Moderate',f:'41% bought water from vendors because functioning taps were absent or broken.'},
+   pos:[-0.5,0,-1],col:0x3d8ef5,crowd:.45},
+  {id:'p4',label:'Platform 4',tag:'Platform',tc:'#3d8ef5',tb:'rgba(61,142,245,.12)',
+   desc:'Used for goods trains and some passenger services. One of the station\'s lower-density zones.',
+   stats:[{l:'Length',v:'300m'},{l:'Use',v:'Goods+Local'},{l:'Congestion',v:'Low'},{l:'Track',v:'No. 4'}],
+   rs:{seating:'2.1/5',wi:'Low',ws:'Lower concern',f:'Platform workers here absent from official surveys and most policy documents.'},
+   pos:[2.5,0,-1],col:0x3d8ef5,crowd:.25},
+  {id:'p5',label:'Platform 5',tag:'Platform',tc:'#3d8ef5',tb:'rgba(61,142,245,.12)',
+   desc:'Short-distance and local trains. Good connectivity to auto pickup zone via eastern staircase.',
+   stats:[{l:'Length',v:'280m'},{l:'Access',v:'East stair'},{l:'Congestion',v:'Moderate'},{l:'Track',v:'No. 5'}],
+   rs:{seating:'2.1/5',wi:'Moderate',ws:'Moderate',f:'Survey participants on shorter journeys still rated basic facilities below 3/5.'},
+   pos:[5.5,0,-1],col:0x3d8ef5,crowd:.5},
+  {id:'p6',label:'Platform 6',tag:'Platform',tc:'#3d8ef5',tb:'rgba(61,142,245,.12)',
+   desc:'Easternmost platform for less-frequent services. Lowest-density zone — strategic overflow potential.',
+   stats:[{l:'Length',v:'260m'},{l:'Gate',v:'East Entry'},{l:'Congestion',v:'Very Low'},{l:'Track',v:'No. 6'}],
+   rs:{seating:'2.1/5',wi:'Very Low',ws:'Lower concern',f:'Low utilisation makes this a strategic overflow platform under-explored for crowd redistribution.'},
+   pos:[8.5,0,-1],col:0x3d8ef5,crowd:.15},
+  {id:'fob',label:'Foot Overbridge',tag:'Overbridge',tc:'#3d8ef5',tb:'rgba(61,142,245,.12)',
+   desc:'Steel overbridge connecting all 6 platforms. Ramp access on both ends for disabled passengers and luggage.',
+   stats:[{l:'Connects',v:'P1–P6'},{l:'Width',v:'5m'},{l:'Ramps',v:'Both ends'},{l:'Lighting',v:'3.6/5'}],
+   rs:{seating:'N/A',wi:'Medium',ws:'Moderate',f:'Wheelchair and ramp access documented under AEIOU framework in 6 core activity maps.'},
+   pos:[1,0,-3.5],col:0x5bb4f5,crowd:.55},
+  {id:'ticket',label:'Ticket Counter',tag:'Ticketing',tc:'#9d82f5',tb:'rgba(157,130,245,.12)',
+   desc:'8 booking windows, 3 UTS ATMs, Tatkal window. Only accessible from the north entrance — a key equity gap.',
+   stats:[{l:'Windows',v:'8'},{l:'UTS ATMs',v:'3'},{l:'Tatkal',v:'Window 1'},{l:'Access',v:'N-gate only'}],
+   rs:{seating:'No queue seating',wi:'High',ws:'Moderate',f:'Single-point access from one entrance isolates passengers arriving from east or south.'},
+   pos:[-4,0,5],col:0x9d82f5,crowd:.6},
+  {id:'waiting',label:'Waiting Hall',tag:'Waiting Area',tc:'#2dd882',tb:'rgba(45,216,130,.12)',
+   desc:'400-seat air-cooled hall. 68% of surveyed passengers had no seat. Seating rated 2.1/5 — the lowest in the entire study.',
+   stats:[{l:'Seats',v:'400'},{l:'Seating Rating',v:'2.1/5 ⚠'},{l:'No Seat',v:'68% report'},{l:'AC',v:'Seasonal'}],
+   rs:{seating:'2.1/5 (critical)',wi:'High',ws:'Separate section',f:'Fewer than 1 in 3 found a place to sit. Single lowest-rated facility in the study.'},
+   pos:[-2,0,4],col:0x2dd882,crowd:.7},
+  {id:'food',label:'Food Court & Stalls',tag:'Food & Retail',tc:'#2dd882',tb:'rgba(45,216,130,.12)',
+   desc:'IRCTC canteen, regional vendors, café. Best-rated facility at 3.8/5 — only category above the 3.0 satisfaction threshold.',
+   stats:[{l:'Outlets',v:'12'},{l:'Rating',v:'3.8/5 ★'},{l:'Timing',v:'5am–12am'},{l:'Top-rated',v:'Best facility'}],
+   rs:{seating:'N/A',wi:'Positive',ws:'N/A',f:'Food (3.8/5) is the ONLY facility above 3.0. Cleanliness, seating, water, safety all fall below.'},
+   pos:[3,0,5],col:0x2dd882,crowd:.5},
+  {id:'entry_main',label:'Main Entry — North Gate',tag:'Entry Point',tc:'#2dd882',tb:'rgba(45,216,130,.12)',
+   desc:'Primary pedestrian entry from the north. Security frisking, metal detectors, luggage X-ray. Only entrance with ticket counter access.',
+   stats:[{l:'Type',v:'Entry'},{l:'Lanes',v:'4 lanes'},{l:'Security',v:'24/7'},{l:'Direction',v:'North'}],
+   rs:{seating:'N/A',wi:'High',ws:'Concern',f:'Ticket counter only accessible from this gate — critical equity gap for passengers arriving from east or south.'},
+   pos:[-4.5,0,9.5],col:0x2dd882,crowd:.75,isGate:true,gateType:'entry'},
+  {id:'entry_east',label:'East Entry Gate',tag:'Entry Point',tc:'#2dd882',tb:'rgba(45,216,130,.12)',
+   desc:'Secondary entry from the eastern road. Mainly for passengers boarding Platforms 5 & 6. Operates 6am–11pm.',
+   stats:[{l:'Type',v:'Entry'},{l:'Lanes',v:'2 lanes'},{l:'Timing',v:'6am–11pm'},{l:'Direction',v:'East'}],
+   rs:{seating:'N/A',wi:'Low',ws:'Moderate',f:'Limited hours create access gaps for late-night arrivals and early-morning travellers.'},
+   pos:[9.5,0,4],col:0x2dd882,crowd:.35,isGate:true,gateType:'entry'},
+  {id:'exit_main',label:'Main Exit — South Gate',tag:'Exit Point',tc:'#f55b5b',tb:'rgba(245,91,91,.12)',
+   desc:'Primary exit to auto/cab pickup zone. Peak congestion scores reach 9/10 on Saturday evenings per field study.',
+   stats:[{l:'Type',v:'Exit'},{l:'Lanes',v:'6 lanes'},{l:'Leads to',v:'Cab Zone'},{l:'Peak Score',v:'9/10'}],
+   rs:{seating:'N/A',wi:'Very High',ws:'82% concern after 9PM',f:'82% of women surveyed report safety concerns at this exit after 9 PM.'},
+   pos:[4,0,9.5],col:0xf55b5b,crowd:.85,isGate:true,gateType:'exit'},
+  {id:'exit_west',label:'West Exit Gate',tag:'Exit Point',tc:'#f55b5b',tb:'rgba(245,91,91,.12)',
+   desc:'Emergency and secondary exit onto the bus stand road. Much lower crowd pressure than the south exit.',
+   stats:[{l:'Type',v:'Exit'},{l:'Lanes',v:'2 lanes'},{l:'Leads to',v:'Bus Stand'},{l:'Direction',v:'West'}],
+   rs:{seating:'N/A',wi:'Low',ws:'Moderate',f:'Under-utilised — could serve as a pressure-relief exit during peak hours.'},
+   pos:[-9,0,4],col:0xf55b5b,crowd:.3,isGate:true,gateType:'exit'},
+  {id:'parking',label:'Parking Area',tag:'Parking',tc:'#f5a623',tb:'rgba(245,166,35,.12)',
+   desc:'Multi-vehicle parking for cars and bikes. Pay-and-park with 24hr CCTV surveillance.',
+   stats:[{l:'Cars',v:'~120'},{l:'Bikes',v:'~300'},{l:'Charges',v:'₹20/hr'},{l:'CCTV',v:'24/7'}],
+   rs:{seating:'N/A',wi:'Low',ws:'Moderate',f:'Secondary stakeholder zone in AEIOU study — not directly surveyed.'},
+   pos:[5,0,8],col:0xf5a623,crowd:.4},
+  {id:'auto',label:'Auto / Cab Pickup',tag:'Pickup Zone',tc:'#f5a623',tb:'rgba(245,166,35,.12)',
+   desc:'Designated zone for auto-rickshaws, Ola, Uber and prepaid taxis. High congestion post-arrival from Platform 1.',
+   stats:[{l:'Auto Bays',v:'~40'},{l:'App Cabs',v:'Zone B'},{l:'Peak Score',v:'9/10'},{l:'Safety',v:'82% concern'}],
+   rs:{seating:'No seating',wi:'Very High',ws:'82% concern after 9PM',f:'South exit + auto zone creates the station\'s worst safety-perception hotspot for women after 9 PM.'},
+   pos:[-3.5,0,9],col:0xf57f23,crowd:.85},
+];
+
+// ── LABELS TO DRAW EVERY FRAME ──────────────────────────────────────────────────
+// [worldX, worldY, worldZ, text, style]
+const LABELS=[
+  [-6.5, 4.0,-1.5,'PF 1','pf'],
+  [-3.5, 4.0,-1.5,'PF 2','pf'],
+  [-0.5, 4.0,-1.5,'PF 3','pf'],
+  [ 2.5, 4.0,-1.5,'PF 4','pf'],
+  [ 5.5, 4.0,-1.5,'PF 5','pf'],
+  [ 8.5, 4.0,-1.5,'PF 6','pf'],
+  [-4.5, 5.0, 9.5,'▼ ENTRY','entry'],
+  [ 9.5, 5.0, 4.0,'▼ ENTRY','entry'],
+  [ 4.0, 5.0, 9.5,'▲ EXIT','exit'],
+  [-9.0, 5.0, 4.0,'▲ EXIT','exit'],
+  [ 0.0, 3.2, 7.8,'MAIN ENTRY','main'],
+  [ 1.0, 4.2,-1.5,'OVERBRIDGE','info'],
+];
+
+// Style map
+const LSTYLE={
+  pf:   {bg:'rgba(20,40,90,.9)',  bdr:'rgba(61,142,245,.8)', tc:'#7ec8f5', fs:11, px:6, py:4},
+  entry:{bg:'rgba(8,50,25,.92)',  bdr:'rgba(45,216,130,.85)',tc:'#2dd882', fs:10, px:7, py:4},
+  exit: {bg:'rgba(70,15,15,.92)',  bdr:'rgba(245,91,91,.85)', tc:'#f77',   fs:10, px:7, py:4},
+  main: {bg:'rgba(15,25,60,.88)',  bdr:'rgba(61,142,245,.5)', tc:'#90b8f8', fs:9,  px:5, py:3},
+  info: {bg:'rgba(15,28,55,.82)',  bdr:'rgba(91,180,245,.45)',tc:'#7ab0d8', fs:9,  px:5, py:3},
+};
+
+// ── THREE.JS ───────────────────────────────────────────────────────────────────
+const glC=document.getElementById('c');
+const lblC=document.getElementById('lc');
+const lCtx=lblC.getContext('2d');
+const wrap=document.getElementById('wrap');
+
+const renderer=new THREE.WebGLRenderer({canvas:glC,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=.9;
+renderer.setClearColor(0x0d0f14,1);
+
+function W(){return wrap.clientWidth}
+function H(){return wrap.clientHeight}
+
+function resize(){
+  renderer.setSize(W(),H());
+  lblC.width=W(); lblC.height=H();
+  cam.aspect=W()/H();
+  cam.updateProjectionMatrix();
+}
+
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0x0d0f14,.022);
+const cam=new THREE.PerspectiveCamera(45,W()/H(),.1,300);
+resize();
+window.addEventListener('resize',resize);
+
+// orbit
+const orb={th:-.3,ph:1.05,r:30,tth:-.3,tph:1.05,tr:30,tx:0,tz:0,px:0,pz:0,drag:false,lx:0,ly:0};
+function applyOrbit(){
+  orb.th+=(orb.tth-orb.th)*.08; orb.ph+=(orb.tph-orb.ph)*.08;
+  orb.r +=(orb.tr -orb.r )*.1;  orb.px+=(orb.tx-orb.px)*.08; orb.pz+=(orb.tz-orb.pz)*.08;
+  orb.ph=Math.max(.25,Math.min(1.38,orb.ph)); orb.r=Math.max(8,Math.min(55,orb.r));
+  cam.position.set(orb.px+orb.r*Math.sin(orb.ph)*Math.sin(orb.th),orb.r*Math.cos(orb.ph),orb.pz+orb.r*Math.sin(orb.ph)*Math.cos(orb.th));
+  cam.lookAt(orb.px,0,orb.pz);
+}
+glC.addEventListener('mousedown',e=>{orb.drag=true;orb.lx=e.clientX;orb.ly=e.clientY});
+window.addEventListener('mouseup',()=>orb.drag=false);
+window.addEventListener('mousemove',e=>{if(!orb.drag)return;orb.tth-=(e.clientX-orb.lx)*.008;orb.tph-=(e.clientY-orb.ly)*.008;orb.lx=e.clientX;orb.ly=e.clientY});
+glC.addEventListener('wheel',e=>{orb.tr+=e.deltaY*.03;e.preventDefault()},{passive:false});
+let tLast=null;
+glC.addEventListener('touchstart',e=>tLast=e.touches[0]);
+glC.addEventListener('touchmove',e=>{if(!tLast||e.touches.length!==1)return;const t=e.touches[0];orb.tth-=(t.clientX-tLast.clientX)*.008;orb.tph-=(t.clientY-tLast.clientY)*.008;tLast=t;e.preventDefault()},{passive:false});
+
+// lights
+scene.add(new THREE.AmbientLight(0xffffff,.4));
+const sun=new THREE.DirectionalLight(0xfff4e0,1.1);
+sun.position.set(20,40,20);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-30;sun.shadow.camera.right=30;sun.shadow.camera.top=30;sun.shadow.camera.bottom=-30;
+sun.shadow.camera.near=1;sun.shadow.camera.far=120;sun.shadow.bias=-.001;scene.add(sun);
+const fl=new THREE.DirectionalLight(0xaaccff,.3);fl.position.set(-15,20,-15);scene.add(fl);
+const rim=new THREE.PointLight(0x3d8ef5,.8,60);rim.position.set(0,15,-8);scene.add(rim);
+
+function box(w,h,d,c,x,y,z,op=1){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c,transparent:op<1,opacity:op}));
+  m.position.set(x,y+h/2,z);m.castShadow=m.receiveShadow=true;scene.add(m);return m;
+}
+
+// ground + grid
+const gnd=new THREE.Mesh(new THREE.PlaneGeometry(80,60),new THREE.MeshLambertMaterial({color:0x12151e}));
+gnd.rotation.x=-Math.PI/2;gnd.receiveShadow=true;scene.add(gnd);
+scene.add(new THREE.GridHelper(80,40,0x1c2035,0x1c2035));
+
+// station building
+box(22,4.5,7,0x1e2535,0,0,6.5);box(23,.3,7.6,0x2a3249,0,4.5,6.5);box(22,.2,.2,0x3d8ef5,0,4.65,3.1);
+for(let i=-4;i<=4;i+=2)box(.4,4.5,.4,0x2a3040,i*2,0,3.3);
+for(let i=-3;i<=3;i++){const w=box(.9,1.2,.15,0x3d6aaa,i*2.5,1.8,3.22);w.material.emissive=new THREE.Color(0x1a3c6a);w.material.emissiveIntensity=.5}
+
+// platforms
+const pfX=[-6.5,-3.5,-0.5,2.5,5.5,8.5];
+pfX.forEach((px,i)=>{
+  box(1.6,.4,13,0x1e2640,px,0,-1.5);
+  box(1.6,.05,13,i<2?0xf5a623:0xffd166,px,.42,-1.5);
+  box(1.6,.15,10,0x2a3560,px,2.8,-1.5);
+  for(let z=-5.5;z<=5.5;z+=2.5)box(.12,2.8,.12,0x3a4570,px,.42,z);
+  const st=box(1.6,.06,.2,0x3d8ef5,px,.45,-8.3);st.material.emissive=new THREE.Color(0x3d8ef5);st.material.emissiveIntensity=1;
+});
+
+// tracks
+for(let i=0;i<7;i++){
+  const tx=-7.7+i*3;
+  box(.08,.12,13,0x555577,tx-.35,0,-1.5);box(.08,.12,13,0x555577,tx+.35,0,-1.5);
+  for(let s=-6;s<=6;s+=.7)box(1.1,.1,.2,0x3a3a4a,tx,0,s);
+}
+
+// overbridge
+const fy=3.4;
+const fob=box(18,.3,1.8,0x2a3560,1,fy,-1.5);fob.material.emissive=new THREE.Color(0x1a2845);fob.material.emissiveIntensity=.2;
+for(let x=-8;x<=10;x+=.9){box(.08,.8,.08,0x3d5080,x,fy+.15,-.6);box(.08,.8,.08,0x3d5080,x,fy+.15,-2.4)}
+box(18,.08,.08,0x4d6090,1,fy+.95,-.6);box(18,.08,.08,0x4d6090,1,fy+.95,-2.4);
+[-8,10].forEach(x=>{for(let y=.4;y<fy;y+=.4)box(.25,.4,.25,0x2a354f,x,y,-1.5)});
+
+// waiting hall
+box(7,3.2,5,0x1c2535,-2,0,3.8);box(7.4,.25,5.4,0x25304a,-2,3.2,3.8);
+const gls=new THREE.Mesh(new THREE.BoxGeometry(7,3.2,.1),new THREE.MeshLambertMaterial({color:0x3d8ef5,transparent:true,opacity:.12,side:THREE.DoubleSide}));
+gls.position.set(-2,1.6,1.27);scene.add(gls);
+for(let bx=-4.5;bx<=.5;bx+=2)box(1.4,.22,.6,0x2a3550,bx,.3,3.8);
+
+// ticket
+box(4,2.5,3,0x1e2638,-4,0,5.2);box(3.6,.18,.6,0x3a4a70,-4,1.2,3.8);
+for(let i=0;i<3;i++){const tw=box(.9,.7,.12,0x9d82f5,-5.2+i*1.1,1.5,3.72);tw.material.emissive=new THREE.Color(0x5a3aaa);tw.material.emissiveIntensity=.5}
+box(3.5,.5,.15,0x9d82f5,-4,2.7,3.73);
+
+// food
+[[2,4.5,0x2d3a2a],[3.5,4.5,0x2d2a3a],[5,4.5,0x3a2d2a]].forEach(([fx,fz,fc],i)=>{
+  box(1.1,2,1.1,fc,fx,0,fz);
+  const sc=box(1.5,.2,1.5,[0x2dd882,0xf5a623,0xff6b6b][i],fx,2.1,fz);
+  sc.material.emissive=new THREE.Color([0x1a8a4a,0x8a5a12,0x8a2a2a][i]);sc.material.emissiveIntensity=.3;
+});
+
+// parking
+box(10,.12,8,0x141820,5,0,8);
+for(let i=-3;i<=3;i++)box(.06,.15,6,0x2a3050,1.5*i+5,.1,8);
+[[3,8],[5,8],[7,8],[4,6.5],[6,6.5],[8,6.5]].forEach(([cx,cz])=>{box(.9,.5,1.8,0x1e2840,cx,.12,cz);box(.7,.28,.9,0x1a2238,cx,.62,cz-.15)});
+box(10,.7,.2,0x2d3a50,5,.1,4.2);
+
+// auto
+box(7,.12,4,0x141820,-3.5,0,9.2);box(.12,.5,4,0xf5a623,-7.1,.1,9.2);
+[[-2,9],[-4,9],[-5.5,9]].forEach(([ax,az])=>{box(.8,.7,1.4,0x1e2840,ax,.12,az);box(.6,.35,.7,0xf5a623,ax,.82,az+.1)});
+
+// main entry arch
+box(14,.3,2,0x1c2535,0,0,7.8);
+for(let i=-6;i<=6;i+=2)box(.3,2.5,.3,0x2a3550,i,0,7.8);
+box(14,.25,.2,0x3d8ef5,0,2.5,7.8);
+
+// gate markers
+const gatePoints=[
+  {x:-4.5,z:9.5,type:'entry',col:0x2dd882,em:0x0a6635},
+  {x:9.5, z:4,  type:'entry',col:0x2dd882,em:0x0a6635},
+  {x:4,   z:9.5,type:'exit', col:0xf55b5b,em:0x7a1a1a},
+  {x:-9,  z:4,  type:'exit', col:0xf55b5b,em:0x7a1a1a},
+];
+const pulseRings=[];
+gatePoints.forEach(gp=>{
+  const pad=new THREE.Mesh(new THREE.CylinderGeometry(1,1,.07,32),new THREE.MeshLambertMaterial({color:gp.col,emissive:new THREE.Color(gp.col),emissiveIntensity:.6,transparent:true,opacity:.45}));
+  pad.position.set(gp.x,.04,gp.z);scene.add(pad);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(1.05,1.25,40),new THREE.MeshBasicMaterial({color:gp.col,side:THREE.DoubleSide,transparent:true,opacity:.4}));
+  ring.rotation.x=-Math.PI/2;ring.position.set(gp.x,.08,gp.z);scene.add(ring);pulseRings.push(ring);
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.07,3.5,8),new THREE.MeshLambertMaterial({color:gp.col,emissive:new THREE.Color(gp.em),emissiveIntensity:.5}));
+  pole.position.set(gp.x,1.75,gp.z);pole.castShadow=true;scene.add(pole);
+  const board=new THREE.Mesh(new THREE.BoxGeometry(1.5,.55,.12),new THREE.MeshLambertMaterial({color:gp.col,emissive:new THREE.Color(gp.em),emissiveIntensity:.7}));
+  board.position.set(gp.x,3.75,gp.z);scene.add(board);
+  const arr=new THREE.Mesh(new THREE.ConeGeometry(.32,.6,4),new THREE.MeshLambertMaterial({color:0xffffff,emissive:new THREE.Color(0x888888),emissiveIntensity:.5}));
+  arr.position.set(gp.x,4.6,gp.z);arr.rotation.x=(gp.type==='entry'?1:-1)*Math.PI/2;scene.add(arr);
+  const pl=new THREE.PointLight(gp.col,1.2,7);pl.position.set(gp.x,1.5,gp.z);scene.add(pl);
+});
+
+// lamps
+[[-8,3],[-4,3],[0,3],[4,3],[8,3],[-8,-4],[0,-4],[8,-4]].forEach(([lx,lz])=>{
+  box(.12,4.5,.12,0x2a3550,lx,0,lz);
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.2,8,8),new THREE.MeshLambertMaterial({color:0xfff8e0,emissive:new THREE.Color(0xfff0a0),emissiveIntensity:1.5}));
+  lamp.position.set(lx,4.5,lz);scene.add(lamp);
+  const pl=new THREE.PointLight(0xfff4cc,.4,8);pl.position.set(lx,4.3,lz);scene.add(pl);
+});
+
+// heatmap
+const hmCv=document.createElement('canvas');hmCv.width=hmCv.height=512;
+const hmCtx2=hmCv.getContext('2d');
+const hmTex=new THREE.CanvasTexture(hmCv);
+const hmMesh=new THREE.Mesh(new THREE.PlaneGeometry(26,22),new THREE.MeshBasicMaterial({map:hmTex,transparent:true,opacity:.88,depthWrite:false}));
+hmMesh.rotation.x=-Math.PI/2;hmMesh.position.set(1,.35,1);hmMesh.visible=false;scene.add(hmMesh);
+
+function drawHM(t){
+  hmCtx2.clearRect(0,0,512,512);
+  function wx(x){return(x+12)/26*512}
+  function wz(z){return(z+9)/21*512}
+  AREAS.forEach((a,i)=>{
+    const cx=wx(a.pos[0]),cy=wz(a.pos[2]);
+    const pulse=.88+.12*Math.sin(t*1.8+i*.65);
+    const r=(90+a.crowd*50)*pulse;
+    const gr=hmCtx2.createRadialGradient(cx,cy,0,cx,cy,r);
+    let rgb,a0,a1;
+    if(a.crowd>.7){rgb='184,50,39';a0=.9;a1=.5}
+    else if(a.crowd>.4){rgb='243,156,18';a0=.85;a1=.45}
+    else{rgb='30,138,74';a0=.8;a1=.38}
+    gr.addColorStop(0,`rgba(${rgb},${a0})`);gr.addColorStop(.4,`rgba(${rgb},${a1})`);gr.addColorStop(1,`rgba(${rgb},0)`);
+    hmCtx2.fillStyle=gr;hmCtx2.beginPath();hmCtx2.arc(cx,cy,r,0,Math.PI*2);hmCtx2.fill();
+  });
+  hmTex.needsUpdate=true;
+}
+
+// markers
+const mGroup=new THREE.Group();scene.add(mGroup);
+const markers=[];
+AREAS.forEach(area=>{
+  const g=new THREE.Group();
+  const rM=new THREE.MeshBasicMaterial({color:area.col,side:THREE.DoubleSide,transparent:true,opacity:.5});
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.28,.38,24),rM);ring.rotation.x=-Math.PI/2;ring.position.y=.1;g.add(ring);
+  const dM=new THREE.MeshLambertMaterial({color:area.col,emissive:new THREE.Color(area.col),emissiveIntensity:.8});
+  const dot=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.15,16),dM);dot.position.y=.3;g.add(dot);
+  const sM=new THREE.MeshBasicMaterial({color:area.col,transparent:true,opacity:.35});
+  const stem=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,1.5,6),sM);stem.position.y=1.1;g.add(stem);
+  g.position.set(area.pos[0],.5,area.pos[2]);mGroup.add(g);
+  markers.push({g,dot,ring,rM,dM,area,hov:false,sc:1});
+});
+
+// raycasting
+const ray=new THREE.Raycaster();
+const m2=new THREE.Vector2();
+let hovM=null,selM=null;
+function hitM(cx,cy){
+  const r=glC.getBoundingClientRect();
+  m2.x=((cx-r.left)/r.width)*2-1;m2.y=-((cy-r.top)/r.height)*2+1;
+  ray.setFromCamera(m2,cam);
+  return markers.map(m=>({m,h:ray.intersectObject(m.dot)})).filter(x=>x.h.length).sort((a,b)=>a.h[0].distance-b.h[0].distance).map(x=>x.m);
+}
+const tt=document.getElementById('tt');
+glC.addEventListener('mousemove',e=>{
+  const hits=hitM(e.clientX,e.clientY);
+  if(hits.length){
+    const m=hits[0];if(hovM!==m){if(hovM)hovM.hov=false;hovM=m;m.hov=true;glC.style.cursor='pointer'}
+    tt.textContent=m.area.label;tt.style.left=(e.clientX+14)+'px';tt.style.top=(e.clientY-28)+'px';tt.style.opacity='1';
+  }else{if(hovM){hovM.hov=false;hovM=null}glC.style.cursor='default';tt.style.opacity='0'}
+});
+glC.addEventListener('click',e=>{
+  if(orb.drag)return;
+  const hits=hitM(e.clientX,e.clientY);
+  if(hits.length){openPanel(hits[0].area);zoomTo(hits[0].area);selM=hits[0]}
+});
+
+// panel
+const panel=document.getElementById('panel');
+function openPanel(area){
+  document.getElementById('pname').textContent=area.label;
+  const tag=document.getElementById('ptag');
+  tag.textContent=area.tag;tag.style.background=area.tb;tag.style.color=area.tc;tag.style.border=`1px solid ${area.tc}40`;
+  document.getElementById('pdesc').textContent=area.desc;
+  document.getElementById('pstats').innerHTML=(area.stats||[]).map(s=>`<div class="sc"><div class="sl">${s.l}</div><div class="sv">${s.v}</div></div>`).join('');
+  const rs=document.getElementById('prs');
+  if(area.rs){
+    const r=area.rs,cp=Math.round(area.crowd*100),cc=area.crowd>.7?'var(--red)':area.crowd>.4?'var(--orange)':'var(--green)';
+    rs.innerHTML=`<div class="rdiv">Research Data <span class="rbadge">2025 Field Study</span></div>
+    <div class="rmini">
+      <div class="rmc"><div class="rml">Seating</div><div class="rmv" style="color:var(--red)">${r.seating}</div></div>
+      <div class="rmc"><div class="rml">Wait Impact</div><div class="rmv">${r.wi}</div></div>
+      <div class="rmc"><div class="rml">Women Safety</div><div class="rmv" style="color:var(--red)">${r.ws}</div></div>
+      <div class="rmc"><div class="rml">Crowd Level</div><div class="rmv" style="color:${cc}">${cp}%</div></div>
+    </div>
+    <div class="rfind"><strong>Finding:</strong> ${r.f}</div>`;
+  }else rs.innerHTML='';
+  document.getElementById('pscroll').scrollTop=0;
+  panel.classList.add('vis');
+}
+document.getElementById('pc').addEventListener('click',()=>{panel.classList.remove('vis');selM=null});
+function zoomTo(area){orb.tx=area.pos[0];orb.tz=area.pos[2];orb.tr=14;orb.tph=.85}
+document.getElementById('rst').addEventListener('click',()=>{orb.tth=-.3;orb.tph=1.05;orb.tr=30;orb.tx=0;orb.tz=0;panel.classList.remove('vis');selM=null});
+
+let hmOn=false;
+const hmBtn=document.getElementById('hm-btn'),cbadge=document.getElementById('cbadge');
+hmBtn.addEventListener('click',()=>{hmOn=!hmOn;hmMesh.visible=hmOn;hmBtn.classList.toggle('active',hmOn);cbadge.classList.toggle('vis',hmOn)});
+
+// drawer
+function openD(){document.getElementById('drawer').classList.add('on');document.getElementById('dov').classList.add('on')}
+function closeD(){document.getElementById('drawer').classList.remove('on');document.getElementById('dov').classList.remove('on')}
+
+// facility bars
+function fCol(s){return s>=3.5?'var(--green)':s>=2.8?'var(--orange)':'var(--red)'}
+const fb=document.getElementById('fbars');
+RES.fac.forEach(f=>fb.insertAdjacentHTML('beforeend',`<div class="fr"><div class="fl">${f.l}</div><div class="fbw"><div class="fb" style="width:${f.s/5*100}%;background:${fCol(f.s)}"></div></div><div class="fs" style="color:${fCol(f.s)}">${f.s}</div></div>`));
+
+// congestion grid
+const {days,times,grid}=RES.cong;
+function cbg(v){return v>=8?`rgba(245,91,91,${.3+v*.07})`:v>=6?`rgba(245,166,35,${.2+v*.06})`:`rgba(45,216,130,${.1+v*.05})`}
+let ch=`<div class="cdays">${days.map(d=>`<div class="cday">${d}</div>`).join('')}</div>`;
+times.forEach((tm,ti)=>{
+  ch+=`<div class="crow"><div class="ctm">${tm}</div>`;
+  days.forEach((_,di)=>{const v=grid[di][ti];ch+=`<div class="cc" style="background:${cbg(v)};color:${v>=7?'#fff':'rgba(255,255,255,.7)'}">${v}</div>`});
+  ch+='</div>';
+});
+document.getElementById('cgrid').innerHTML=ch;
+
+// journey
+const jw=document.getElementById('jtl');
+RES.journey.forEach((s,i)=>{
+  const last=i===RES.journey.length-1;
+  jw.insertAdjacentHTML('beforeend',`<div class="ji"><div class="jt">${s.t}</div><div class="jl"><div class="jd"></div>${!last?'<div class="jtail"></div>':''}</div><div class="jc"><div class="jti">${s.ti}</div><div class="jn">${s.n}</div></div></div>`);
+});
+
+// ── LABEL DRAWING ──────────────────────────────────────────────────────────────
+const _v=new THREE.Vector3();
+function project(wx,wy,wz){
+  _v.set(wx,wy,wz);_v.project(cam);
+  return{x:(_v.x*.5+.5)*lblC.width, y:(-_v.y*.5+.5)*lblC.height, behind:_v.z>1};
+}
+
+function drawLabels(){
+  lCtx.clearRect(0,0,lblC.width,lblC.height);
+  LABELS.forEach(([wx,wy,wz,txt,style])=>{
+    const p=project(wx,wy,wz);
+    if(p.behind)return;
+    const st=LSTYLE[style];
+    lCtx.save();
+    lCtx.font=`600 ${st.fs}px 'DM Mono',monospace`;
+    const tw=lCtx.measureText(txt).width;
+    const bw=tw+st.px*2+4, bh=st.fs+st.py*2;
+    const bx=p.x-bw/2, by=p.y-bh/2;
+    // shadow
+    lCtx.shadowColor='rgba(0,0,0,0.85)';lCtx.shadowBlur=10;lCtx.shadowOffsetY=2;
+    // bg
+    lCtx.beginPath();
+    if(lCtx.roundRect)lCtx.roundRect(bx,by,bw,bh,3);
+    else lCtx.rect(bx,by,bw,bh);
+    lCtx.fillStyle=st.bg;lCtx.fill();
+    // border
+    lCtx.shadowBlur=0;lCtx.strokeStyle=st.bdr;lCtx.lineWidth=1;lCtx.stroke();
+    // text
+    lCtx.fillStyle=st.tc;lCtx.textAlign='center';lCtx.textBaseline='middle';
+    lCtx.shadowColor='rgba(0,0,0,.9)';lCtx.shadowBlur=4;
+    lCtx.fillText(txt,p.x,p.y);
+    lCtx.restore();
+  });
+}
+
+// ── ANIMATE ────────────────────────────────────────────────────────────────────
+let t=0;
+function animate(){
+  requestAnimationFrame(animate);t+=.016;
+  applyOrbit();
+  pulseRings.forEach((r,i)=>{const s=1+.18*Math.abs(Math.sin(t*1.8+i*1.1));r.scale.setScalar(s);r.material.opacity=.55-.3*Math.abs(Math.sin(t*1.8+i*1.1))});
+  markers.forEach(m=>{
+    m.g.position.y=.5+.12*Math.sin(t*1.4+m.area.pos[0]*.5);
+    const ts=m.hov?1.5:selM===m?1.3:1;
+    m.sc+=(ts-m.sc)*.12;m.g.scale.setScalar(m.sc);
+    m.rM.opacity=.35+.25*Math.sin(t*2+m.area.pos[0]);
+  });
+  if(hmOn)drawHM(t);
+  renderer.render(scene,cam);
+  drawLabels();
+}
+animate();
+setTimeout(()=>{const h=document.getElementById('hint');if(h)h.remove()},5000);
+</script>
+</body>
+</html>
